@@ -1,6 +1,6 @@
 # Zonr functional requirements — pilot
 
-Design baseline: the single-community pilot in `PRD.md`. Code baseline: `main` `99d283e`. Labels: VERIFIED, INFERRED, UNKNOWN, PROPOSED. Acceptance ids in sections 6 through 13 are the pilot's behavior. They are not implemented. Section 5 is what the code does today (VERIFIED) and must not be treated as the pilot.
+Design baseline: the single-community pilot in `PRD.md`. Code baseline: `main` `1026517`. Labels: VERIFIED, INFERRED, UNKNOWN, PROPOSED. Acceptance ids in sections 6 through 13 are the pilot's behavior. They are not implemented. Section 5 is what the code does today (VERIFIED) and must not be treated as the pilot. Exact tables, columns, keys, and indexes are in `TECHNICAL_DESIGN.md` DATA_SCHEMA. Security, privacy, and Data & Data Retention are in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md).
 
 S-1 and S-3 are accepted (D-092). S-2 is D-067. S-4, S-5, and S-6 stay PROPOSED and UNAPPROVED (`PRD.md` section 4).
 
@@ -26,9 +26,44 @@ A build matches this FRD when every PAC id below holds for one configured commun
 | Require admin pre-approval of a resident's own vehicle | D-067. The resident adds, updates, and removes that vehicle (PAC-020, PAC-023, PAC-025) |
 | A test that the mock's `tow-dispatched` value still exists | The pilot does not have that action |
 
+## 4.1 Conceptual data model
+
+Business entities only. A community has configuration, accounts, guest passes, vehicles, violations, tow-authorization records, and logs. An account belongs to one community and may hold more than one permission. A resident account has many vehicles and many guest passes. A guest pass is for one plate and one time window, and a guest opens it with a link, not an account. A vehicle belongs to one resident. A violation is about a plate, not about a numbered stall. A tow-authorization record belongs to one violation. Guests and the tow company are not accounts.
+
+This section does not name column types, keys, or indexes. Those are in `TECHNICAL_DESIGN.md` section 12.
+
+## 4.2 Security, privacy, and retention
+
+AuthN / AuthZ, the threat model, the PII inventory, GDPR/CCPA export and delete gaps, D-129 Data & Data Retention, and subprocessors are in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md). PAC-064 through PAC-069 stay here as acceptance ids for the purge jobs. The schedule those jobs run is the security file.
+
+## 4.3 Tracking Plan ("What")
+
+VERIFIED: the mock fires no analytics events. The events below are PROPOSED. They are not implemented. Henry has not approved an analytics product. Property lists omit phone, email, photo bytes, and GPS. Whether a plate may appear on an event is TBD (Henry). Until that is decided, these events use ids, not plates.
+
+PRD success metrics: S-1 guest pass with caps, S-2 resident vehicle registry, S-3 plate check and warning with photo. S-4, S-5, and S-6 stay UNAPPROVED, so their events are optional until those rows are accepted.
+
+| Event | When it fires | Required properties | Tied to |
+| --- | --- | --- | --- |
+| `guest_pass_created` | A pass is stored (PAC-001 through PAC-004) | `community_id`, `pass_id`, `household_id`, `start`, `end` | S-1 |
+| `guest_pass_refused` | A create is refused for stay cap, month cap, daily cap, missing config, or a live pass on that plate | `community_id`, `reason_code` | S-1 |
+| `guest_pass_revoked` | A pass is revoked (PAC-007) | `community_id`, `pass_id` | S-1 |
+| `vehicle_added` | A resident add stores `active` (PAC-020) | `community_id`, `vehicle_id` | S-2 |
+| `vehicle_updated` | A resident plate or description edit succeeds (PAC-023) | `community_id`, `vehicle_id`, `plate_changed` (boolean) | S-2 |
+| `vehicle_removed` | A resident or admin remove stores `removed` (PAC-025) | `community_id`, `vehicle_id`, `actor_permission` | S-2 |
+| `vehicle_held` | An admin hold stores `on_hold` (PAC-021) | `community_id`, `vehicle_id` | S-2 |
+| `vehicle_hold_released` | An admin release stores `active` (PAC-028) | `community_id`, `vehicle_id` | S-2 |
+| `plate_change_refused` | The 4th plate change in the window is refused (PAC-027) | `community_id`, `vehicle_id` | S-2, D-073 |
+| `plate_checked` | A patroller or admin plate check returns (PAC-030) | `community_id`, `result` (`no_record`, `on_hold`, or `record`) | S-3 |
+| `warning_filed` | A first warning is stored with a photo (PAC-040, PAC-041) | `community_id`, `violation_id`, `warning_reason` | S-3 |
+| `second_warning_filed` | A second warning is stored (PAC-048) | `community_id`, `violation_id`, `second_warning_reason` | S-3, D-085 |
+| `tow_authorization_signed` | A signer stores `signed` (PAC-051) | `community_id`, `authorization_id`, `violation_id` | S-4, UNAPPROVED |
+| `community_exported` | An admin or signer export completes (PAC-060) | `community_id` | S-5, UNAPPROVED |
+
+A refused action does not fire the success event for that action. `guest_pass_refused` is the refusal event for S-1. The pipeline, SDK, batching, and PII governance are the Tracking Plan "How" in `TECHNICAL_DESIGN.md` section 13.
+
 ## 5. Prototype behavior that fails the pilot
 
-Checked at `99d283e` (VERIFIED).
+Checked at `1026517` (VERIFIED).
 
 | What the code does | Pilot id it fails |
 | --- | --- |
@@ -41,7 +76,7 @@ Checked at `99d283e` (VERIFIED).
 | No `community_id`. No server session | PAC-071, PAC-080 |
 | Reload restores the seed. Nothing is durable | PAC-090 |
 
-Open pull request #2 changes demo plates and adds a banner. It does not add accounts, caps, or the vehicle-registry rules (VERIFIED: that branch's diff is the four files named on the pull request). It is not merged.
+`main` at `1026517` already uses demo plates `DEMO001`–`DEMO008` and `TEMP-QR` in `src/data/seed.ts` (VERIFIED). That seed change did not add accounts, caps, or the vehicle-registry rules.
 
 ## 6. Guest passes
 
@@ -91,7 +126,7 @@ Open pull request #2 changes demo plates and adds a banner. It does not add acco
 | PAC-042 | Issuing the first warning sets `grace_ends_at` to `warning_at` plus 3 × 24 hours (D-084). The value is the community's configured grace. The pilot configuration is that duration. If grace is not configured, the warning is refused. The second warning does not change `grace_ends_at` | D-084 |
 | PAC-043 | While `now < grace_ends_at`, the plate check shows the warning and the grace end time. A tow-authorization signature is refused | PROPOSED |
 | PAC-044 | A tow authorization also requires the second warning in PAC-048. When `now >= grace_ends_at` and `second_warning_at` is set, the violation is eligible for a tow-authorization record. Eligibility is those two checks at read time. Nothing has to write a `grace_elapsed` status first. If the second warning is missing, the draft and the signature are refused with "A second warning is required before a tow authorization." The product does not create the authorization automatically and does not contact a tow company. The plate check still shows the warning | D-085. Grace length is D-084 |
-| PAC-045 | An admin, or the patroller who filed the warning, may close it with a reason. That text is `close_reason` and is required. It is not `warning_reason`, it is not `warning_reason_text`, and it is not checked against the PAC-047 list. Closing sets `closed_at` to the server time and writes `retention_class` and `purge_after` on each photo of that violation (PAC-066). Closing does not delete the row, the photos, the reason code, or the reason text. The permissions table is the source of truth for who | PROPOSED. D-076 keeps this field separate from the warning-reason list. `closed_at` is the D-103 clock |
+| PAC-045 | An admin, or the patroller who filed the warning, may close it with a reason. That text is `close_reason` and is required. It is not `warning_reason`, it is not `warning_reason_text`, and it is not checked against the PAC-047 list. Closing sets `closed_at` to the server time and writes `retention_class` and `purge_after` on each photo of that violation (PAC-066). Closing does not delete the row, the photos, the reason code, or the reason text. The permissions table in `SECURITY_&_PRIVACY.md` is the source of truth for who | PROPOSED. D-076 keeps this field separate from the warning-reason list. `closed_at` is the D-103 clock |
 | PAC-046 | A second violation row for the same plate in the same community is refused while one warning is not closed. The second warning step on that same row is PAC-048 and is not this refusal | D-085. One open violation row per plate |
 | PAC-047 | The server accepts `warning_reason` only as one code from the table below this section. The label is what the patroller sees. The code is what is stored. For `other`, `warning_reason_text` is required and is the body text with outer spaces removed. For every other code, that text must be absent or empty after the same trim, and the stored text is empty. A missing code, an empty code, or an unknown code is refused with "Choose a warning reason." `other` with empty text, or text that is only spaces, is refused with "Describe this warning." A code other than `other` sent with non-empty text is refused with "A note is only allowed when the reason is Other." A refused request stores no warning. A photo is still required (PAC-041, D-086). The same rules apply to the second warning's reason fields (PAC-048). No length maximum is set, and length alone is not a refusal. `close_reason` is not validated against this list (PAC-045) | D-076. The table is PROPOSED for Henry to confirm. The refusal rules are the decision |
 
@@ -140,7 +175,7 @@ The scope names the writing CVC §22658. D-104 adopts RADAR's findings as PROPOS
 
 ## 12. Roles, session, and tenancy
 
-The permissions table in `TECHNICAL_DESIGN.md` section 10 is the source of truth for every action it lists. A column is a permission, not an exclusive role. Screens in `UX_DESIGN_SPEC.md` match that table, including its conditions. Field sources are in that file's section 10.1.
+The permissions table in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md) section 3.4 is the source of truth for every action it lists. A column is a permission, not an exclusive role. Screens in `UX_DESIGN_SPEC.md` match that table, including its conditions. Field sources are in that file's section 3.5.
 
 | Id | Behavior | Label |
 | --- | --- | --- |
