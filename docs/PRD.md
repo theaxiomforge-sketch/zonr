@@ -15,6 +15,8 @@ Design docs merged to `main` at `7c3588c`. Mock code baseline: `99d283e` ("Opt P
 
 Legal content (what CVC §22658 requires, signage, this HOA's rules, California privacy applicability) is UNKNOWN. Those questions go to RADAR. This PRD does not restate RADAR's 2026-10-22 research brief as law or as product requirements.
 
+Security, privacy, and Data & Data Retention: [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md).
+
 ## 2. Purpose
 
 ### 2.1 What the repository is today
@@ -104,7 +106,7 @@ No adoption rate, revenue, or time-saved figure is a success criterion. Those wo
 
 ## 6. Pilot behavior the design commits to
 
-Detail and acceptance ids are in `FRD.md`. States and invariants are in `TECHNICAL_DESIGN.md`.
+Detail and acceptance ids are in `FRD.md`. States and invariants are in `TECHNICAL_DESIGN.md`. Security, privacy, AuthN / AuthZ, and Data & Data Retention are in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md).
 
 1. Every stored row carries `community_id`. A query without that scope returns nothing. On pass, vehicle, violation, authorization, export, and config requests, the community, the actor, and the permissions come from the server session, and those fields on the body are ignored. A guest-link read, invite acceptance, and the operator bootstrap have no session (PROPOSED, I-2).
 2. Guest passes are plate plus a time window. They do not name a stall. A pass is permission to park only while `start <= now < end` and it is not revoked (D-082, D-083). Residents and admins create them. The issuing resident or an admin revokes. One plate cannot have two unrevoked passes that have not ended, including a pass that has not started (D-083).
@@ -141,7 +143,7 @@ Henry is open to selling the company (VERIFIED as his statement). Terms are UNKN
 | --- | --- | --- |
 | IP and licence inventory | [LICENSE.md](../LICENSE.md) is the copyright notice (D-096). Henry (TheAxiomForge) personally owns the IP. The notice is not an open-source license. npm dependencies are declared in `package.json` (VERIFIED) | The notice stays at the repo root. It is not a feature |
 | Export and portability | None (VERIFIED) | Per-community CSV plus photo files, by admin and by signer (D-089). S-5 itself stays PROPOSED |
-| Privacy and retention | None (VERIFIED). California privacy law applicability is not decided in this file | Policy in `TECHNICAL_DESIGN.md` section 8. Adopted pending attorney review (D-103). Not a legal conclusion |
+| Privacy and retention | None (VERIFIED). California privacy law applicability is not decided in this file | Policy in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md). Adopted pending attorney review (D-103). Not a legal conclusion |
 | Audit trail | None (VERIFIED) | Actor, action, entity, community, time |
 | Architecture and ops | This doc set plus the Pages runbook | Keep them current when behavior changes |
 | No person-specific logic | The mock has no users (VERIFIED) | Roles, not named people. No committee-member-specific logic, and no constant that names Henry or any other person as signer or admin |
@@ -248,7 +250,7 @@ The 24-hour page does not show a phone. A guest phone is not collected (D-087, D
 | Q-008 | Does the pilot store a phone number? The mock does (VERIFIED) | Resolved by D-087 for residents: the phone is stored and required. A guest phone is not collected. The proposed consent step is not a legal conclusion |
 | Q-009 | What does the guest link show, and when does the link die? | Resolved by D-088. The case table above this question list is the rule. A revoked or unknown token shows only "this link is not valid." An unrevoked pass stays viewable for 24 hours after its end, including at exactly 24 hours |
 | Q-010 | Export format, and which roles may run it? | Resolved by D-089. Admin and signer. CSV plus the photo files |
-| Q-011 | How long are plates, photos, and phones kept? | Resolved by D-103. Henry adopts RADAR's defaults, pending California attorney review. This supersedes D-090. The schedule is in `TECHNICAL_DESIGN.md` section 8. It is not a legal conclusion. Memo: [RADAR retention memo, 2026-10-24](https://drive.google.com/file/d/1pILQvdwkXzopjCl7Mni2sK9rue8toiKN/view). Violation records stay 36 months (D-101). The proposed clock is `closed_at` (Q-048). The audit log stays 365 days (D-074). Q-043 through Q-048 flag the conflicts and do not resolve them. Q-049 stays open for the unsigned-draft period |
+| Q-011 | How long are plates, photos, and phones kept? | Resolved by D-103. Henry adopts RADAR's defaults, pending California attorney review. This supersedes D-090. The schedule is in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md) section 5.3. It is not a legal conclusion. Memo: [RADAR retention memo, 2026-10-24](https://drive.google.com/file/d/1pILQvdwkXzopjCl7Mni2sK9rue8toiKN/view). Violation records stay 36 months (D-101). The proposed clock is `closed_at` (Q-048). The audit log stays 365 days (D-074). Q-043 through Q-048 flag the conflicts and do not resolve them. Q-049 stays open for the unsigned-draft period |
 | Q-012 | What disclosure or formal agreement, and what price, does the board need before the pilot? | Resolved by D-091. A written disclosure to the board and a short board-signed pilot agreement. The pilot is free. Both documents are planned documents outside this repository and are not copied in |
 | Q-013 | Which success rows in section 4, if any, does Henry accept? | Resolved by D-092. S-1 and S-3 are accepted. S-2 is D-067. S-4, S-5, and S-6 remain PROPOSED and UNAPPROVED |
 | Q-014 | Can one person hold admin and signer, and is that two permissions or one job? | Resolved by D-093. One account may hold both. They are two permissions. Neither implies the other |
@@ -284,7 +286,7 @@ The 24-hour page does not show a phone. A guest phone is not collected (D-087, D
 | Q-046 | Are access logs (12 months) and the audit log (365 days) the same store or two? | OPEN. The schedule lists two rows so neither period overwrites the other |
 | Q-047 | How much sooner is the authorizer's residential address redacted or purged than the 36-month tow-authorization record? | OPEN. RADAR says sooner. No period is chosen |
 
-**Retention defaults adopted by D-103, pending California attorney review.** Not a legal conclusion. Not statutory. Source: the RADAR memo dated 2026-10-24, [Drive file](https://drive.google.com/file/d/1pILQvdwkXzopjCl7Mni2sK9rue8toiKN/view). The operational schedule, including the purge action and the deletion log, is in `TECHNICAL_DESIGN.md` section 8. A legal-hold flag stops every purge and every redaction while a dispute, a claim, a subpoena, or a member records request is unresolved.
+**Retention defaults adopted by D-103, pending California attorney review.** Not a legal conclusion. Not statutory. Source: the RADAR memo dated 2026-10-24, [Drive file](https://drive.google.com/file/d/1pILQvdwkXzopjCl7Mni2sK9rue8toiKN/view). The operational schedule, including the purge action and the deletion log, is in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md) section 5.3. A legal-hold flag stops every purge and every redaction while a dispute, a claim, a subpoena, or a member records request is unresolved.
 
 | Data | State | Range | Default in the memo |
 | --- | --- | --- | --- |
@@ -351,7 +353,8 @@ This is the only open-question list. Q-001 through Q-032 are resolved. Q-039 and
 | Open questions Q-033 through Q-038 and Q-041 through Q-049 | This file, section 11.3 |
 | Copyright notice | [LICENSE.md](../LICENSE.md) |
 | Acceptance ids for the pilot | `FRD.md` |
-| Records, states, transitions, invariants, failures, permissions | `TECHNICAL_DESIGN.md` |
+| Records, states, transitions, invariants, failures, DATA_SCHEMA, ADRs, Tracking Plan "How" | `TECHNICAL_DESIGN.md` |
+| AuthN / AuthZ, threat model, privacy, D-129 retention, subprocessors | [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md) |
 | Screens for resident, guest link, patroller, admin, signer | `UX_DESIGN_SPEC.md` |
 | Pilot, then a reference case, then other HOAs | `GTM_STRATEGY.md` |
 | What to test first | `TEST_PLAN.md` |
