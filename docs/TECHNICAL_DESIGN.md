@@ -1,6 +1,6 @@
 # Zonr technical design — pilot
 
-Code baseline: `main` `99d283e` (VERIFIED). Pilot behavior: `FRD.md`. This file is the record shape. Decisions D-067 through D-102 fix the rules they name. S-1 and S-3 are accepted (D-092). S-2 is D-067. S-4, S-5, and S-6 stay UNAPPROVED (`PRD.md` section 4). It is not a deployed service. Henry personally owns the IP. The notice is [LICENSE.md](../LICENSE.md) (D-096). It is not an open-source license.
+Code baseline: `main` `1026517` (VERIFIED). Pilot behavior: `FRD.md`. This file is the implementation record: architecture, DATA_SCHEMA, ADRs, and the Tracking Plan "How". Security, privacy, AuthN / AuthZ, and Data & Data Retention live in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md). Decisions D-067 through D-104 fix the rules they name. S-1 and S-3 are accepted (D-092). S-2 is D-067. S-4, S-5, and S-6 stay UNAPPROVED (`PRD.md` section 4). It is not a deployed service. Henry personally owns the IP. The notice is [LICENSE.md](../LICENSE.md) (D-096). It is not an open-source license.
 
 Labels: VERIFIED, INFERRED, UNKNOWN, PROPOSED. Statute text is UNKNOWN and is not designed here. Route it to RADAR.
 
@@ -39,7 +39,7 @@ Every row has `id` and `community_id`. Ids are unique. `community_id` is require
 | --- | --- | --- |
 | Community | `id`, name, region text, home count, guest-spot count | Profile only. The pilot row is Bridgeway HOA, about 700 homes, about 75 guest spots (D-094). Not used as branch logic |
 | CommunityConfig | `community_id`, `per_stay_cap`, `per_month_cap`, `month_cap_subject`, `month_window`, `timezone`, `per_day_cap`, `grace_period`, `max_upload_bytes`, `guest_lookup_limit`, `magic_link_lifetime`, guest-rule text | One row per community. Missing row, or a null cap, subject, window, timezone, daily cap, grace, upload maximum, lookup limit, or magic-link lifetime, fails closed. The pilot row stores 72 hours, 4, household, calendar month, `America/Los_Angeles`, and 3 × 24 hours of grace (D-080, D-081, D-084). `per_day_cap` and `magic_link_lifetime` are null (Q-034, Q-041). No column counts a resident's vehicles (D-070). The plate-change limit is D-073, not a column on this row |
-| Account | `community_id`, person, email, phone, `unit`, `household_id`, permissions (`resident`, `patroller`, `admin`, `signer`), `moved_out_at`, `deactivated_at`, `legal_hold` | Email is required (D-097). Phone is required when the account has resident (D-087). A guest phone is not a field. One account may hold admin and signer together; they are two permissions (D-093). No account is the tow company. On the requests PAC-104 names, permissions in the body are ignored. A resident's `unit`, `household_id`, and phone are written from the invite at acceptance (PAC-073), not from a pass or vehicle body. An admin correction (PAC-075) changes the account and later passes only. There is no password column. An admin may record move-out or deactivation. Each stores the server time. Plate retention uses the earlier of those two times when both are set. Phone retention uses `moved_out_at` only (D-103). `legal_hold` is the flag in section 8 |
+| Account | `community_id`, person, email, phone, `unit`, `household_id`, permissions (`resident`, `patroller`, `admin`, `signer`), `moved_out_at`, `deactivated_at`, `legal_hold` | Email is required (D-097). Phone is required when the account has resident (D-087). A guest phone is not a field. One account may hold admin and signer together; they are two permissions (D-093). No account is the tow company. On the requests PAC-104 names, permissions in the body are ignored. A resident's `unit`, `household_id`, and phone are written from the invite at acceptance (PAC-073), not from a pass or vehicle body. An admin correction (PAC-075) changes the account and later passes only. There is no password column. An admin may record move-out or deactivation. Each stores the server time. Plate retention uses the earlier of those two times when both are set. Phone retention uses `moved_out_at` only (D-103). `legal_hold` is the flag in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md) section 5.3 |
 | Session | `account_id`, `community_id`, `expires_at` | Server-created when a magic link is consumed (D-097). It identifies the account and the community. The server reads permissions from that account. The client does not insert the session or send those fields |
 | Invite | `community_id`, email, phone, permissions, `unit`, `household_id`, `expires_at`, token hash, `account_id`, `legal_hold` | Created by an admin of that one community (D-097). A body community that differs is refused, not ignored. Permissions are the allow-list in PAC-073, not the admin's own set. Email is required. Phone, `unit`, and `household_id` are required when `resident` is on that list. The token is at least 128 bits, stored only as a hash, and shown once. Accepting it creates an account in that community only, stores that account on `account_id`, and deletes the phone on this row in that same transaction (PAC-067). The phone then lives only on the Account. An admin of this community may revoke the invite, and that transaction deletes the phone. The expiry job redacts the phone once `now` is past `expires_at`, and keeps it at exactly `expires_at`. The invite row stays after accept, revoke, and that redaction. The docs do not say how long the row is kept, and they do not set the length written into `expires_at`. This record does not invent either period. The accepter cannot send community, permissions, unit, household, email, or phone. `legal_hold` matches PAC-067 |
 | MagicLink | `community_id`, account id, token hash, `expires_at`, `used_at` | Issued only for an existing account's email, and only when `magic_link_lifetime` is set (Q-041). Single use. Stored only as a hash. There is no public sign-up path |
@@ -136,54 +136,9 @@ A void does not delete the warning. Closing the violation does not sign a draft 
 
 ## 8. Privacy and retention
 
-Adopted pending California attorney review (D-103). Not a legal conclusion. Do not read a statute out of this table. D-074 is unchanged: the audit log is 365 days. D-101 keeps a violation record and a tow authorization for 36 months and does not name the clock. The PROPOSED reading (Q-048) is 36 calendar months from `closed_at` for a closed violation, and 36 calendar months from `signed_at` for a signed or voided tow authorization. An unsigned draft has no `signed_at`. It stays while the violation is open, and it is deleted 36 calendar months after that violation's `closed_at` (Q-049). An open violation is not deleted by that job. The plate on the violation is the plate-at-warning proof. It is not the vehicle plate.
+The D-129 Data & Data Retention schedule, the PII inventory, who can read each class, and the legal-hold rule live in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md) section 5. This file does not copy that policy. Purge jobs still have to match PAC-064 through PAC-069 in `FRD.md`. The clocks those jobs use are the ones in the security file. Q-043 through Q-049 stay open.
 
-In one run the photo job runs first. It deletes a file whose `purge_after` is past and does not consult the violation or the tow authorization. The unsigned-draft purge runs next and deletes a draft whose violation is past 36 calendar months from `closed_at`. A signed or voided row is then deleted when it is past 36 calendar months from `signed_at`. The violation-row job runs last. It deletes a closed row that is past 36 calendar months from `closed_at`, has no photo file left, and has no tow-authorization row left, including no draft. It skips an open violation. It skips a closed row that still has a photo file. It skips a closed row that still has a draft, so the violation purge does not leave an orphan draft. A legal hold on the draft keeps that draft and therefore keeps the violation row. The tow-authorization purge, including the draft purge, does not clear or change `had_tow_authorization`. The violation row still carries that flag after the authorization is gone. Close copies the flag onto the photos. It does not look for an authorization row.
-
-A day period is kept while `now - at` is less than or equal to N × 24 hours, including exactly that age, and purged when `now - at` is greater. A month period uses calendar months on the server clock, not Pacific time. A record at exactly that many calendar months is kept. A record past that date is purged. There is no delete screen. Each purge, redaction, or blocked purge writes a `DeletionLog` row.
-
-`legal_hold` on a row is the legal-hold flag. The column is on Account, Invite, GuestPass, Vehicle, Violation, ViolationPhoto, TowAuthorization, AuditEvent, ScanEvent, and AccessLog. An admin sets it when the row is tied to a dispute, a claim, a subpoena, or a member records request, and clears it when that matter is resolved. While the flag is set, no purge and no redaction touches that row. The job writes `held` on the deletion log. After the flag is cleared, the next run applies the age rule, including a row that is already past its period.
-
-Who can read data while it is kept:
-
-| Data | Who can read it |
-| --- | --- |
-| Plate on a pass or a vehicle | Resident: own vehicles and own passes only (D-095). Admin and signer: their community. Guest link: the one plate, under PAC-009, including the 24 hours after an unrevoked end |
-| Plate on a violation or a tow authorization | Admin and signer in the export. The filing patroller reads a warning they filed. Not on the guest link. Not on a resident screen (D-095) |
-| Photos | Admin, signer, and the filing patroller, through the short-lived URL in PAC-041. Not on the guest link. Not in the plate-check payload. Not on a resident screen |
-| Authorization file | Admin and signer, as an attachment (PAC-051). Not shown to the vehicle owner. An address inside the file is not a separate column (Q-047) |
-| Resident phone | The resident, and an admin of that community (D-087, D-098). Not a patroller, not a guest link, not another resident |
-| Guest phone | Not collected (D-087, D-103). No field |
-| Audit log | Admin and signer via export. Not a public page |
-| Access log | Admin and signer via export. A different store from the audit log unless Henry says otherwise (Q-046) |
-| Deletion log | Admin of that community. The purge jobs do not delete it |
-
-### 8.1 Retention schedule
-
-| Data class | Trigger | Period | Purge action | Legal-hold override | Deletion log |
-| --- | --- | --- | --- | --- | --- |
-| Resident permit plate | Move-out or deactivation of that account. When both times are set, the earlier one | 30 days | Delete the plate on the vehicle row. Do not delete the plate column on a violation (Q-045) | Skip while `legal_hold` is set | `purged`, or `held` |
-| Guest-QR plate | The pass end, or revoke if that is earlier. That is the session end | 14 days | Delete the plate on the pass. The 24-hour guest view (D-088) is inside this period | Skip while `legal_hold` is set | `purged`, or `held` |
-| Open-case plate | The violation is not closed | Until closure. An admin reviews the open case every 90 days. The review does not delete the plate. A case that never closes is kept indefinitely under that review. No outer limit is set (Q-048) | None until closure. The age purge does not delete an open violation or its plate. After closure the plate stays on the violation until PAC-065 | Skip while `legal_hold` is set | A review is not a deletion. A blocked purge is `held` |
-| Violation record, including its plate | `closed_at` is set. An open violation is not eligible | 36 calendar months from `closed_at` (PROPOSED reading of D-101, Q-048) | Delete the violation row only when no photo file for it remains and no tow-authorization row for it remains. The unsigned draft is deleted earlier in the same run. The plate on that row is the plate-at-warning proof and is deleted only with the row | Skip while `legal_hold` is set. Skip while any photo file remains. Skip while any tow-authorization row remains, including an unsigned draft. Skip while `closed_at` is unset | `purged`, or `held` |
-| Warning-only photo | `had_tow_authorization` was false at closure, so the photo stored `warning_only` and `purge_after` of `closed_at` plus 6 calendar months | That stored instant | Delete the photo file. Do not read the violation row, the flag, or a tow-authorization row. Leave the violation row. The row then shows its id, plate, reasons, times, filers, grace end, and close reason, and no image (Q-043). A GPS stamp on the photo goes with the file | Skip while `legal_hold` is set. Skip when `purge_after` is empty | `purged`, or `held` |
-| Fined or disputed photo | `purge_after` would be `closed_at` plus 24 calendar months. Class `fined_or_disputed`. Nothing in the pilot writes this class | That stored instant | Delete the photo file using `purge_after` only. Leave the violation row, with the same remaining fields as the warning-only row (Q-043) | Skip while `legal_hold` is set. Skip when `purge_after` is empty | `purged`, or `held` |
-| Tow-case photo | `had_tow_authorization` was true at closure, so the photo stored `tow_case` and `purge_after` of `closed_at` plus 36 calendar months. Close did not look for an authorization row | That stored instant | Delete the photo file using `purge_after` only. Do not read the flag or a tow-authorization row. The violation row, which still carries the flag, is deleted only after this file is gone and no tow-authorization row for it remains, and only if its own period has passed. An unsigned draft is deleted first in that run (Q-049) | Skip while `legal_hold` is set. Skip when `purge_after` is empty | `purged`, or `held` |
-| Tow-authorization record, signed or voided | `signed_at`. Void is only from `signed`, so a voided row has `signed_at`. `voided_at` is not the anchor. There is no unsigned voided draft | 36 calendar months from `signed_at` (D-101) | Delete the row and its uploaded writing. Do not clear or change `had_tow_authorization` on the violation. The violation row still carries the flag. The authorizer address, if it is inside that writing, has no sooner period yet (Q-047). It is not shown to the vehicle owner | Skip while `legal_hold` is set | `purged`, or `held` |
-| Unsigned tow-authorization draft | The violation's `closed_at`. A draft on a still-open violation has no anchor and is not eligible | 36 calendar months from `closed_at` (Q-049). Kept at exactly that age. Deleted past it | Delete the draft. It has no uploaded writing and no signed plate. Do not clear or change `had_tow_authorization`. Run this before the violation-row delete in the same run, so the violation purge cannot leave an orphan draft | Skip while `legal_hold` is set. Skip while the violation is open. A hold here also keeps the violation row, because that row is not deleted while the draft remains | `purged`, or `held` |
-| Resident phone, every stored copy | Move-out of that account | 30 days | Delete the phone on the account and any phone still stored on an invite whose `account_id` is that account. Acceptance stores that id. Kept while `now - moved_out_at` is less than or equal to 30 × 24 hours, including exactly that age, and deleted when the age is greater. Do not do this on case closure. Whether case closure should also do it is Q-044. Deactivation without a move-out does not delete the phone | Skip while `legal_hold` is set on that row. A hold on the account blocks the account phone. A hold on the invite blocks that invite phone | `purged`, or `held` |
-| Invite phone, accepted | The invite is accepted | Same transaction as acceptance | Delete the phone on the invite after it is copied onto the account. The phone then lives only on the account. The invite row stays. The docs do not say how long that row is kept, and this schedule does not invent a period | Skip while the invite's `legal_hold` is set. The phone stays on the invite until the flag is cleared, and the next run then deletes it | `purged`, or `held` |
-| Invite phone, revoked | The invite is revoked | Same transaction as the revoke | Delete the phone on the invite. An admin of that community revokes. The invite row stays. No period for deleting the row is set | Skip while the invite's `legal_hold` is set. After the flag is cleared, the next run deletes the phone | `purged`, or `held` |
-| Invite phone, expired | `expires_at` is set. The phone job in PAC-067 runs this check with the other phone deletes | Kept at exactly `expires_at`. Redacted when `now` is past `expires_at`. An unset `expires_at` is not an expiry. The docs do not set the length written into `expires_at` | Redact the phone. Leave the invite row. The docs do not say how long the row stays, and this schedule does not invent a period | Skip while the invite's `legal_hold` is set. After the flag is cleared, the next run redacts a phone already past `expires_at` | `redacted`, or `held` |
-| Guest phone | — | Not collected | No field is stored. There is nothing to purge | — | None |
-| Closed-case phone | Violation closed | 30 days | Redact any phone stored for that case. The violation record has no phone column, so after redaction it keeps no phone. The case id and the plate stay (Q-044) | Skip while `legal_hold` is set | `redacted`, or `held` |
-| Scan event | The plate check's `at` | 90 days | Delete the `ScanEvent` row | Skip while `legal_hold` is set | `purged`, or `held` |
-| Access log | The read's `at` | 12 calendar months | Delete the `AccessLog` row. Do not delete an `AuditEvent` in this job (Q-046) | Skip while `legal_hold` is set | `purged`, or `held` |
-| Audit log | The event's `at` | 365 days (D-074) | Delete the `AuditEvent` when `now - at` is greater than 365 × 24 hours. Keep one at exactly 365 days. Do not archive it. Do not delete a violation plate in this job | Skip while `legal_hold` is set | `purged`, or `held` |
-
-Notification events and admin alerts are not in this schedule. These jobs do not delete them. A notification event has no phone column, so the resident-phone rule has nothing to delete on it. An audit event's `before` and `after` do not store a phone. A violation has no phone column. The export CSV does not copy an account phone or an invite phone. The authorizer phone, when present, stays inside the uploaded tow writing and is deleted with that authorization row (PAC-065). It is not a resident phone.
-
-The public Pages site shows the seed, including phones, to anyone (VERIFIED, `seed.ts` and the Pages URL). That site is not the pilot store. Pilot photos and plates do not go on that site.
+Adopted pending California attorney review (D-103). Not a legal conclusion. D-074 is unchanged: the audit log is 365 days. D-101 keeps a violation record and a tow authorization for 36 months.
 
 ## 9. Failure behavior
 
@@ -232,85 +187,364 @@ The mock cannot reject a read (VERIFIED). `updatePermit` copies the request onto
 
 ## 10. Permissions
 
-This table is the source of truth. A column is a permission, not an exclusive role. An account may hold more than one, including admin and signer together (D-093). The account may take an action when one held permission's cell allows it. A No cell means that permission does not grant the action. Where the resident cell and the admin cell name different account rules for creating a pass, admin wins if the session has admin. Vehicle add, edit, and remove do not use that exception. A session with resident acts on its own vehicles even when it also has admin. The admin permission does not add a vehicle for another account. A screen that omits a control for an allowed cell is incomplete. A screen that offers a control for a No cell is wrong.
+AuthN / AuthZ, the permissions table, field sources, and not-found reads live in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md) section 3. That table is the source of truth. This file does not copy it. Session, invite, magic-link, and guest-link token handling is in that same section. Implementation still has to match PAC-070 through PAC-075 and PAC-104 in `FRD.md`.
 
-| Action | Resident | Patroller | Admin | Signer | Guest link | Tow company |
-| --- | --- | --- | --- | --- | --- | --- |
-| Create pass | Yes, only when this session does not also have admin. `for_account` is the session | No | Yes. The named account must have the resident permission. This rule wins if the session also has resident | No | No | No account |
-| Revoke a pass | Only a pass they issued | No | Any pass in the community | No | No | — |
-| Add vehicle | Yes. The resident account is the session, including when this session also has admin. Status becomes `active` | No | No | No | No | — |
-| Edit own vehicle plate or description | Only an `active` vehicle whose resident account is this session, including when this session also has admin. `on_hold` is refused (D-069). The 4th plate change is refused while 3 events each have age under 30 × 24 hours, and that refusal writes an admin alert (D-073, D-099, D-100) | No | No | No | No | — |
-| Remove own vehicle | Only an `active` vehicle whose resident account is this session, including when this session also has admin. `on_hold` is refused (D-069) | No | No | No | No | — |
-| Hold a vehicle | No | No | Yes. Any `active` vehicle in the community. Writes a `Notification` sent by email and text (D-072, D-098) | No | No | — |
-| Release a hold | No | No | Yes. An `on_hold` vehicle in the community becomes `active` (D-075). The `active` target is derived from D-069. Writes a `Notification` sent by email and text (D-102) | No | No | — |
-| See all plate changes | No | No | Yes. The list is this community's vehicle edit audit events whose plate changed (D-073, PAC-062). There is no second record | Through the export, which includes those audit events (PAC-060) | No | — |
-| Remove a vehicle | No | No | Yes. Any `active` or `on_hold` vehicle in the community. This sets `removed`. It is not removing the hold | No | No | — |
-| Edit resident unit and household | No | No | Yes | No | No | — |
-| Plate check | No | Yes | Yes | No | No | — |
-| File warning with photos | No | Yes, the first warning and the second warning, unless that plate's non-removed vehicle is `on_hold` (D-077, D-085). Each step needs its own photo (D-086) | Yes, the same two steps, with the same hold refusal | No | No | — |
-| Close violation | No | Only one they filed | Yes | No | No | — |
-| Sign authorization | No | No | Only with signer permission. Refused while the second warning is missing (D-085) or while the warning's plate is an `on_hold` vehicle (D-077) | Yes. The same two refusals | No | — |
-| Void authorization | No | No | Yes | Yes | No | — |
-| Export community | No | No | Yes | Yes | No | — |
-| Edit config | No | No | Yes | No | No | — |
-| Invite an account | No | No | Yes, in this community only. A different community is refused. Allow-list: resident, patroller, admin, signer. Email required. Resident also requires a phone (D-097, D-087, PAC-073). The same admin may revoke an invite, and that transaction deletes the invite phone (PAC-067) | No | No | — |
+## 11. ADR (Architecture Decision Records)
 
-Signer is a permission, not a hardcoded seat (I-11). Admin does not imply signer, signer does not imply resident, and admin does not imply resident (PAC-022, D-093). The tow company is absent, not a denied role with a login. The first admin is the operator bootstrap in PAC-073, bound to one community, not an invite (D-097). Later sign-in is an email magic link. A later admin or a signer is granted by that allow-list, which does not copy the inviting admin's permissions. A session without resident cannot add a vehicle, including an admin who does not also have resident (PAC-020, D-067). A patroller or a signer without resident and without admin cannot create a pass (PAC-004). A resident read is limited to that resident's vehicles and passes (D-095).
+Accepted ADRs are immutable. A later change adds a new ADR. It does not rewrite an accepted one. Status values used here: Accepted (already true of `main`, or already decided by Henry), Proposed (design, not built), TBD (Henry).
 
-### 10.1 Where a value comes from
+### 11.1 Key Architecture Decisions & Trade-offs
 
-PROPOSED. This table is the field source for the actions above. A later sentence that disagrees with it is wrong.
+| Id | Decision | Context | Alternatives considered | Consequences | Status |
+| --- | --- | --- | --- | --- | --- |
+| ADR-001 | Ship the public demo as a Vite + React + TypeScript single-page app | `package.json` depends on `react`, `react-dom`, and `react-router-dom`. Scripts are `vite`, `tsc && vite build`, and `vite preview`. There is no server framework | A server-rendered app, or a native mobile app. Neither is in this repo | The demo is a static bundle. It cannot enforce server AuthZ. Pilot AuthZ cannot reuse this client-only seam | Accepted. VERIFIED on `main` `1026517` |
+| ADR-002 | Keep demo data in an in-memory module cloned from `src/data/seed.ts` | `src/services/mockApi.ts` holds `let db` and returns delayed clones. Reload restores the seed. There is no database and no migration | Browser storage, or a real database. Neither is in the mock | PAC-090 fails today. The pilot must replace this seam. It must not extend `tow-dispatched` | Accepted for the mock. VERIFIED |
+| ADR-003 | Route the demo with `HashRouter` and Vite `base` `/zonr/` | `src/main.tsx` wraps the app in `HashRouter`. `vite.config.ts` sets `base: "/zonr/"`. Pages URLs are `/zonr/#/...` | `BrowserRouter` with a Pages fallback. Not what the repo does | Deep links work on GitHub Pages without a rewrite rule. The pilot host may choose a different router. That choice is TBD (Henry) | Accepted for the demo. VERIFIED |
+| ADR-004 | Publish the demo with GitHub Pages from `main` | `.github/workflows/deploy-pages.yml` builds on push to `main` and `workflow_dispatch`, then deploys `dist/`. `.github/workflows/ci.yml` builds pull requests and `main` | Another static host. Not configured | The demo is public. Seed phones are public. Pilot data must not go on this site | Accepted for the demo. VERIFIED |
+| ADR-005 | Carry `community_id` on every pilot row and scope access to that id | PRD section 8. PAC-071 and PAC-080. The mock has no `community_id` (VERIFIED) | A separate database per community, or no tenant key until a second HOA exists | A second community does not need a column-meaning migration (S-6, still UNAPPROVED). Every query must filter by the session community | Proposed. Not built |
+| ADR-006 | Use an email magic link, with no public sign-up and no password column | D-097. The mock has no login (VERIFIED) | Password login, SSO, or public sign-up. D-097 rejects public sign-up | Magic-link lifetime is Q-041. A person with no email is Q-036. Session TTL after consume is TBD (Henry) | Proposed implementation of D-097. Not built |
+| ADR-007 | Store warning photos and the signed writing as private objects, with server-detected types | PAC-041, PAC-051, I-13. The mock stores `photoCount` and a fixed GPS string, and no file (VERIFIED) | Public URLs, or trusting the client content type | Reads need a privacy-table check and a short-lived URL. Object-store vendor is TBD (Henry) | Proposed. Not built |
+| ADR-008 | Do not choose a cloud vendor, database engine, email vendor, or SMS vendor in this design freeze | TDD section 4 non-goal. `package.json` has no such SDK. D-098 and D-102 require email and text, and do not name a vendor | Name a vendor now. That would invent a fact | Host, encryption at rest, and subprocessors stay TBD (Henry) in `SECURITY_&_PRIVACY.md` | Accepted as a freeze. Vendor choice remains TBD (Henry) |
 
-| Value | Source |
-| --- | --- |
-| `community_id` on a pass, vehicle, violation, authorization, export, config, invite create, or unit edit | Session |
-| `community_id` on a guest-link read | The `GuestLink` row found by token hash. The body cannot send it |
-| `community_id`, permissions, `unit`, and `household_id` on invite acceptance | The invite row. The accepter cannot send them. There is no session |
-| `community_id` on bootstrap | The operator action, one community. Not a request body. There is no session |
-| Actor, `filed_by`, `closed_by`, `voided_by`, signer id, `created_by`, `updated_by`, `held_by`, `removed_by` | Session account for that action. A body `decided_by`, `held_by`, or `removed_by` is ignored. A vehicle has no `decided_by` column. Bootstrap has no person-named actor. A guest-link read has no actor. Invite acceptance uses the new account after the copy |
-| Permissions on a pass, vehicle, violation, authorization, export, or config request | The account on the session. The body is ignored |
-| Permissions on invite create | Body allow-list: `resident`, `patroller`, `admin`, `signer` only. This does not change the admin's own permissions |
-| `now` | Server clock. A body timestamp is ignored |
-| `for_account` on create pass | Resident and not admin: session. Body ignored. Admin, including an admin who also has resident: body, then checked for resident permission in this community. Neither resident nor admin: refused |
-| `unit` and `household_id` on a pass or vehicle | Copied from `for_account` or the vehicle's resident account at create time. Body ignored. A later account edit does not rewrite them (PAC-075) |
-| `unit` and `household_id` on invite create | Body. Required when `resident` is in the allow-list |
-| `unit` and `household_id` on the unit-edit action | Body, admin session only (PAC-075) |
-| Plate, start, end, vehicle description, photo bytes, close reason, void reason | Body. Plate is stored uppercased with outer spaces removed. `filed_by` is the session |
-| `warning_reason` | Body. Required. One code from the PAC-047 list (D-076). Missing, empty, and unknown are refused with "Choose a warning reason." No warning row. The codes are PROPOSED. `close_reason` is the separate body field used only on close, and it is not checked against this list |
-| `warning_reason_text` | Body. Required only when `warning_reason` is `other`: stored after outer spaces are removed, and empty or whitespace-only is refused with "Describe this warning." For every other code, non-empty text is refused with "A note is only allowed when the reason is Other." and the stored text on an accepted warning is empty. Text that is only spaces counts as empty. No length maximum is set, and length alone is not a refusal |
-| Plate-check `action` | Server. `none` when the non-removed vehicle for that plate is `on_hold`, and the payload includes the line "on hold, don't act" (D-077, PAC-034). A body action is ignored. After release the value is not `none` |
-| Cap, grace, month subject, month window, timezone, daily cap, upload maximum, guest-lookup limit, magic-link lifetime, guest-rule text | Body on the admin config save. `community_id` is the session. An empty value is refused (PAC-100). The pilot row's known values are D-080, D-081, and D-084 |
-| Resident phone | Invite, required when resident is on the allow-list (D-087). Not a pass field and not a guest-link field. A pass body phone is ignored. Acceptance deletes it on the invite in that transaction. Revoke deletes it on the invite in that transaction. Past `expires_at` the phone job redacts it (PAC-067). The account copy is deleted 30 days after move-out. It is not stored on a violation, a notification, an audit `before` or `after`, or the export CSV |
-| Guest phone | Not stored |
-| Vehicle's resident account on add | Session, only when the session has resident, including when it also has admin. Body ignored. Without resident: refused. Admin does not name another account (PAC-020, D-067) |
-| Vehicle status on add | Server: `active`. Body ignored (PAC-020, PAC-101) |
-| Vehicle status on the own-vehicle edit | Server. Stays `active`. Body ignored. The edit exists only while status is `active`. An `on_hold` edit is refused and the status stays `on_hold` (D-069). A `removed` edit is refused (PAC-023) |
-| Audit `before` and `after` on a vehicle create or a plate or description edit | Server. Create: `after` is the stored plate and description, and `before` is empty. Edit: `before` is the row's plate and description, and `after` is the stored plate and description. A body `before` or `after` is ignored |
-| Vehicle status on hold | Server: `on_hold`, from an admin session, and only from `active`. `held_by` is that session. `held_at` is the server clock. Body status and actor are ignored (PAC-021) |
-| Vehicle status on remove | Server: `removed`. `removed_by` is the session. `removed_at` is the server clock. Resident: own `active` only. A resident remove of `on_hold` is refused (D-069). Admin: `active` or `on_hold` in the community, which sets `removed` and does not release the hold. `held_by` and `held_at` are not cleared (PAC-025) |
-| Vehicle status on release | Server: `active`, from an admin session, and only from `on_hold` (D-075, PAC-028). The `active` target is derived from D-069. Henry can correct it. Actor and time on the audit event are the admin session and the server clock. An optional reason on that event comes from the body and may be empty. A body actor, time, or status is ignored. `held_by` and `held_at` stay. A notification with action `release` is sent by email and by text (D-102) |
-| Content type of a photo or a writing | Server, from the bytes. The client type is ignored |
-| Guest-link token and invite token at creation | Server. At least 128 bits, shown once, stored only as a hash |
-| Guest-link token at lookup | Presented by the holder. The server compares the hash. `community_id` comes from the link row, not from the body |
+## 12. DB and Data Schema (`DATA_SCHEMA`)
 
-### 10.2 Not found
+### 12.1 What exists in the repository
 
-PROPOSED. These are the same response as a missing id. They do not say which case it was.
+VERIFIED at `1026517`: there is no SQL schema, no migration, no ORM, and no database. Persistence is the TypeScript shapes in `src/types.ts`, held in memory.
 
-| Caller | Read that is not found |
-| --- | --- |
-| Any session | An id whose `community_id` is not the session's community (PAC-071) |
-| Resident, including a resident who also holds another permission, when the session does not have admin | A pass whose `for_account` is not the session, or a vehicle whose resident account is not the session (PAC-007) |
-| Patroller or signer, unless another held permission allows the read | A pass or vehicle opened by id. Plate check is the patroller's granted read. Export is the signer's granted read |
-| Admin | Not limited to the session's own account. Still limited to the session's community |
-| Guest link | No account read. A revoked, unknown, over-limit, or more-than-24-hours-past-end token is the one invalid line and shows no plate. An unrevoked pass within 24 hours after the end still shows the plate (D-088, PAC-009, PAC-010) |
+| Mock type | Fields | Types in `src/types.ts` |
+| --- | --- | --- |
+| `Spot` | `id`, `zone`, `status`, `assignedUnit?`, `assignedResident?`, `currentPlate?`, `note?` | strings. `status` is `"open" \| "resident" \| "guest" \| "violation"` |
+| `Permit` | `id`, `residentName`, `unit`, `plate`, `vehicle`, `permitType`, `status`, `registrationOnFile` | strings, except `registrationOnFile` boolean. `permitType` is `"smart-decal" \| "plate-based" \| "temporary"`. `status` is `"approved" \| "review" \| "revoked"` |
+| `GuestSession` | `id`, `guestName`, `hostUnit`, `plate`, `phone`, `durationHours`, `remainingMinutes`, `expiresSoon`, `zone` | strings, numbers, boolean |
+| `Violation` | `id`, `plate`, `reason`, `zone`, `action`, `gpsStamp`, `photoCount` | strings and number. `action` is `"warning" \| "citation" \| "tow-watch" \| "tow-dispatched"` |
+| `DashboardData` | `stats`, `spots`, `permits`, `guestSessions`, `violations` | arrays of the rows above |
 
-## 11. What the prototype seam implies
+Those mock tables are not the pilot schema. Numbered spots, guest phones, and `tow-dispatched` are out of the pilot.
+
+### 12.2 Pilot schema
+
+PROPOSED. Not implemented. Database engine is TBD (Henry). Types below are logical types so a later migration can map them. They are not a claim that Postgres, SQLite, or any other engine was chosen.
+
+Every table has primary key `id` (unique text or uuid, TBD (Henry) for the id format) and required `community_id`. `community_id` references `communities.id` (I-1). Plates are stored uppercase with outer spaces removed.
+
+Indexes below are PROPOSED from the lookups the FRD already requires. They are not in the repo.
+
+#### `communities`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `name` | text | no | |
+| `region` | text | yes | |
+| `home_count` | integer | yes | |
+| `guest_spot_count` | integer | yes | |
+
+Profile only. The pilot row is Bridgeway HOA, about 700 homes, about 75 guest spots (D-094). Those numbers are data, not constants.
+
+#### `community_configs`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `community_id` | id | no | PK, FK `communities.id` |
+| `per_stay_cap` | interval or integer hours | yes | |
+| `per_month_cap` | integer | yes | |
+| `month_cap_subject` | text | yes | |
+| `month_window` | text | yes | |
+| `timezone` | text | yes | |
+| `per_day_cap` | integer | yes | |
+| `grace_period` | interval | yes | |
+| `max_upload_bytes` | integer | yes | |
+| `guest_lookup_limit` | integer | yes | |
+| `magic_link_lifetime` | interval | yes | |
+| `guest_rule_text` | text | yes | |
+
+One row per community. A missing row or a null required config fails closed. Pilot values: 72 hours, 4, household, calendar month, `America/Los_Angeles`, grace 3 × 24 hours. `per_day_cap` and `magic_link_lifetime` are null (Q-034, Q-041).
+
+#### `accounts`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `person` | text | yes | |
+| `email` | text | no | |
+| `phone` | text | yes | required when resident |
+| `unit` | text | yes | |
+| `household_id` | text | yes | |
+| `permissions` | set of `resident`, `patroller`, `admin`, `signer` | no | |
+| `moved_out_at` | timestamptz | yes | |
+| `deactivated_at` | timestamptz | yes | |
+| `legal_hold` | boolean | no | default false |
+
+No password column. Unique (`community_id`, `email`) is PROPOSED so a magic-link lookup has one account. Index (`community_id`, `household_id`) is PROPOSED for the household caps.
+
+#### `sessions`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `account_id` | id | no | FK `accounts.id` |
+| `community_id` | id | no | FK `communities.id` |
+| `expires_at` | timestamptz | no | |
+
+Session TTL is TBD (Henry). Index (`account_id`) is PROPOSED.
+
+#### `invites`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `email` | text | no | |
+| `phone` | text | yes | |
+| `permissions` | set of permission names | no | |
+| `unit` | text | yes | |
+| `household_id` | text | yes | |
+| `expires_at` | timestamptz | yes | |
+| `token_hash` | text | no | unique |
+| `account_id` | id | yes | FK `accounts.id` |
+| `legal_hold` | boolean | no | default false |
+
+Invite-row retention is TBD (Henry).
+
+#### `magic_links`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `account_id` | id | no | FK `accounts.id` |
+| `token_hash` | text | no | unique |
+| `expires_at` | timestamptz | no | |
+| `used_at` | timestamptz | yes | |
+
+#### `guest_passes`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `plate` | text | no | |
+| `issuer_account_id` | id | no | FK `accounts.id` |
+| `for_account_id` | id | no | FK `accounts.id` |
+| `unit` | text | yes | |
+| `household_id` | text | yes | |
+| `start_at` | timestamptz | no | |
+| `end_at` | timestamptz | no | |
+| `status` | `scheduled` \| `active` \| `revoked` | no | |
+| `created_at` | timestamptz | no | |
+| `revoked_at` | timestamptz | yes | |
+| `legal_hold` | boolean | no | default false |
+
+No phone column. No stall id. `expired` is derived. Index (`community_id`, `plate`) is PROPOSED for PAC-006. Index (`community_id`, `household_id`, `start_at`, `end_at`) is PROPOSED for the month cap. Index (`community_id`, `household_id`, `created_at`) is PROPOSED for the daily cap.
+
+#### `vehicles`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `resident_account_id` | id | no | FK `accounts.id` |
+| `unit` | text | yes | |
+| `plate` | text | no | |
+| `description` | text | yes | |
+| `status` | `active` \| `on_hold` \| `removed` | no | |
+| `created_by` | id | no | FK `accounts.id` |
+| `created_at` | timestamptz | no | |
+| `updated_by` | id | yes | FK `accounts.id` |
+| `updated_at` | timestamptz | yes | |
+| `held_by` | id | yes | FK `accounts.id` |
+| `held_at` | timestamptz | yes | |
+| `removed_by` | id | yes | FK `accounts.id` |
+| `removed_at` | timestamptz | yes | |
+| `legal_hold` | boolean | no | default false |
+
+No `decided_by` column. Unique current plate: at most one row per (`community_id`, `plate`) whose status is not `removed` (PAC-024). That unique rule is PROPOSED as a partial unique index. Index (`community_id`, `resident_account_id`) is PROPOSED for the resident's own list.
+
+#### `violations`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `plate` | text | no | |
+| `warning_reason` | text | no | |
+| `warning_reason_text` | text | no | |
+| `status` | `warning` \| `closed` | no | |
+| `warning_at` | timestamptz | no | |
+| `grace_ends_at` | timestamptz | no | |
+| `filed_by` | id | no | FK `accounts.id` |
+| `second_warning_at` | timestamptz | yes | |
+| `second_warning_reason` | text | yes | |
+| `second_warning_reason_text` | text | yes | |
+| `second_filed_by` | id | yes | FK `accounts.id` |
+| `closed_by` | id | yes | FK `accounts.id` |
+| `closed_at` | timestamptz | yes | |
+| `close_reason` | text | yes | |
+| `legal_hold` | boolean | no | default false |
+| `had_tow_authorization` | boolean | no | default false |
+
+No vehicle id. No phone column. Partial unique index on (`community_id`, `plate`) where `status = 'warning'` is PROPOSED for PAC-046.
+
+#### `violation_photos`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `violation_id` | id | no | FK `violations.id` |
+| `step` | `first` \| `second` | no | |
+| `file_key` | text | no | |
+| `content_type` | text | no | |
+| `legal_hold` | boolean | no | default false |
+| `retention_class` | `warning_only` \| `fined_or_disputed` \| `tow_case` | yes | |
+| `purge_after` | timestamptz | yes | |
+
+Index (`violation_id`, `step`) is PROPOSED. Bytes live in private object storage. The vendor is TBD (Henry).
+
+#### `tow_authorizations`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `violation_id` | id | no | FK `violations.id` |
+| `plate` | text | yes | empty while `draft` |
+| `status` | `draft` \| `signed` \| `voided` | no | |
+| `signer_account_id` | id | yes | FK `accounts.id` |
+| `signed_at` | timestamptz | yes | |
+| `artifact_key` | text | yes | |
+| `content_type` | text | yes | |
+| `void_reason` | text | yes | |
+| `voided_by` | id | yes | FK `accounts.id` |
+| `voided_at` | timestamptz | yes | |
+| `legal_hold` | boolean | no | default false |
+
+The authorizer address is not a column (Q-047). Index (`violation_id`) is PROPOSED.
+
+#### `audit_events`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `actor_account_id` | id | yes | FK `accounts.id` |
+| `action` | text | no | |
+| `entity_type` | text | no | |
+| `entity_id` | id | no | |
+| `at` | timestamptz | no | |
+| `before` | json | yes | |
+| `after` | json | yes | |
+| `reason` | text | yes | |
+| `legal_hold` | boolean | no | default false |
+
+Append only. Index (`community_id`, `entity_type`, `entity_id`, `at`) is PROPOSED for plate-change counts. Index (`at`) is PROPOSED for the 365-day purge.
+
+#### `notifications`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `vehicle_id` | id | no | FK `vehicles.id` |
+| `resident_account_id` | id | no | FK `accounts.id` |
+| `action` | `hold` \| `remove` \| `release` | no | |
+| `actor_account_id` | id | no | FK `accounts.id` |
+| `at` | timestamptz | no | |
+| `email_result` | text | yes | |
+| `text_result` | text | yes | |
+
+No phone column. No wording column (Q-037). Retention is TBD (Henry).
+
+#### `scan_events`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `actor_account_id` | id | no | FK `accounts.id` |
+| `plate` | text | no | |
+| `at` | timestamptz | no | |
+| `legal_hold` | boolean | no | default false |
+
+Index (`at`) is PROPOSED for the 90-day purge.
+
+#### `access_logs`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `actor_account_id` | id | yes | FK `accounts.id` |
+| `action` | text | no | |
+| `entity_type` | text | no | |
+| `entity_id` | id | no | |
+| `at` | timestamptz | no | |
+| `legal_hold` | boolean | no | default false |
+
+Whether this store is the audit log is Q-046.
+
+#### `deletion_logs`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `data_class` | text | no | |
+| `entity_id` | id | no | |
+| `action` | `purged` \| `redacted` \| `held` | no | |
+| `at` | timestamptz | no | |
+| `detail` | text | yes | |
+
+These jobs do not delete this table.
+
+#### `admin_alerts`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `vehicle_id` | id | no | FK `vehicles.id` |
+| `resident_account_id` | id | no | FK `accounts.id` |
+| `at` | timestamptz | no | |
+
+Retention is TBD (Henry). Delivery channel is Q-038.
+
+#### `guest_links`
+
+| Column | Type | Null | Key |
+| --- | --- | --- | --- |
+| `id` | id | no | PK |
+| `community_id` | id | no | FK `communities.id` |
+| `pass_id` | id | no | FK `guest_passes.id` |
+| `token_hash` | text | no | unique |
+| `expires_at` | timestamptz | no | |
+
+Retention policy for every class above is in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md) section 5.3. This schema section does not copy that schedule.
+
+## 13. Tracking Plan ("How")
+
+VERIFIED at `1026517`: the app has no analytics SDK, no event client, no batching, and no tracking endpoint. `package.json` lists only React, React DOM, and React Router as runtime dependencies. `src/` has no `localStorage`, cookie, or outbound `fetch` to an analytics host.
+
+| Topic | Fact | Label |
+| --- | --- | --- |
+| Pipeline | Not implemented | VERIFIED by absence |
+| SDK / tooling | None. PostHog, Segment, Amplitude, and similar tools are not in the repo | VERIFIED by absence. Choice is TBD (Henry) |
+| Batching | None | VERIFIED by absence. Design is TBD (Henry) |
+| PII stripping | None, because no events are emitted | VERIFIED by absence. Required properties in `FRD.md` already omit phone. Plate in an analytics event is TBD (Henry). Default proposal: do not send plate, phone, email, photo bytes, or GPS to analytics |
+| Governance | No analytics store and no retention row for analytics events | TBD (Henry) |
+| Success metrics | PRD section 4 has no adoption-rate metric. S-1, S-2, and S-3 are operational acceptance, not a tracking dashboard | D-092, D-067 |
+
+The "What" of the Tracking Plan, including the PROPOSED event names, is in `FRD.md`. This section does not add a vendor.
+
+## 14. What the prototype seam implies
 
 VERIFIED: the UI calls `fetchDashboard`, `createGuestSession`, `updatePermit`, `assignSpot`, and `createViolation` in `mockApi.ts`. `createGuestSession` assigns the first open numbered spot in the zone. The React state assigns every open spot in that zone. The pilot does not reuse `assignSpot` or that guest-create assignment (numbered spots are out, PAC-008). It does not reuse a violation action enum that includes `tow-dispatched`. A new client replaces that module. The five-function list is not the pilot API.
 
-## 12. Questions
+## 15. Questions
+
 
 Decisions are in `PRD.md` section 11.1. D-069 resolves Q-021: a resident cannot edit or remove an `on_hold` vehicle, and only an admin removing the hold frees it for those actions. D-070 resolves Q-022: a resident may register any number of vehicles, and add does not count that account's vehicles. D-073 resolves Q-023: 3 plate changes per vehicle per 30 days, refused on the 4th, and admins see those changes on the existing audit events. D-072 resolves Q-024: an admin hold and an admin removal each write a `Notification`. A resident removal does not. D-074 resolves Q-025: an audit event is kept for 365 days and deleted once it is past that age. The plate stored on a violation, and the plate copied onto a tow authorization, stay after that deletion. D-075 resolves Q-026: only an admin can release a hold, and the status becomes `active`. That target is derived from D-069. Henry can correct it. D-076 resolves Q-027: an empty warning reason is refused. `warning_reason` is a required code, and `warning_reason_text` is required only for `other`. The codes and labels are PROPOSED in `PRD.md` section 11.2 and in `FRD.md`. That list is the only PROPOSED part of D-076. D-077 resolves Q-020: a plate check of an `on_hold` vehicle returns status `on_hold` and action `none`, and the line is "on hold, don't act". A warning and a tow authorization for that plate are refused until an admin releases the hold.
 
-Q-001 through Q-032 are resolved in `PRD.md` section 11.1. The only open questions are in `PRD.md` section 11.3. The retention schedule in section 8 is adopted pending attorney review (D-103). The §22658 list is PROPOSED, with an attorney gate before the pilot goes live (D-104). The plate-change window is D-099. Login is the email magic link in D-097. A closed violation row is kept 36 calendar months from `closed_at` (PROPOSED reading of D-101, Q-048). An open violation is not deleted by age. A signed or voided tow authorization stays 36 calendar months from `signed_at`. An unsigned draft stays while the violation is open and is deleted 36 calendar months from that violation's `closed_at` (Q-049). The audit log stays 365 days (D-074). Warning-only photos are purged from the `purge_after` stored on the photo, and the violation row remains (Q-043). The open questions include Q-048 and Q-049. The warning-reason list stays PROPOSED.
+Q-001 through Q-032 are resolved in `PRD.md` section 11.1. The only open questions are in `PRD.md` section 11.3. The retention schedule in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md) section 5.3 is adopted pending attorney review (D-103). The §22658 list is PROPOSED, with an attorney gate before the pilot goes live (D-104). The plate-change window is D-099. Login is the email magic link in D-097. A closed violation row is kept 36 calendar months from `closed_at` (PROPOSED reading of D-101, Q-048). An open violation is not deleted by age. A signed or voided tow authorization stays 36 calendar months from `signed_at`. An unsigned draft stays while the violation is open and is deleted 36 calendar months from that violation's `closed_at` (Q-049). The audit log stays 365 days (D-074). Warning-only photos are purged from the `purge_after` stored on the photo, and the violation row remains (Q-043). The open questions include Q-048 and Q-049. The warning-reason list stays PROPOSED.

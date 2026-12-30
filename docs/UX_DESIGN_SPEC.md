@@ -18,7 +18,7 @@ Open pull request #2 adds a yellow banner, text exactly "Demo — all names, pla
 
 ### 2.2 Pilot surfaces
 
-Controls come from the permissions table in `TECHNICAL_DESIGN.md` section 10. A column is a permission. A session sees each control that one of its permissions allows. Create pass uses the admin rule when the session has admin. Add, edit, and remove of a vehicle use the resident rule whenever the session has resident, including when it also has admin (D-067).
+Controls come from the permissions table in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md) section 3.4. A column is a permission. A session sees each control that one of its permissions allows. Create pass uses the admin rule when the session has admin. Add, edit, and remove of a vehicle use the resident rule whenever the session has resident, including when it also has admin (D-067).
 
 | Surface | Who | Account |
 | --- | --- | --- |

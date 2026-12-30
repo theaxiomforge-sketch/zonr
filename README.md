@@ -11,12 +11,13 @@ The docs are the single-community pilot design Henry approved for a design pass 
 | Doc | What it is |
 | --- | --- |
 | [docs/PRD.md](docs/PRD.md) | Pilot scope, buyer, users, non-goals, decisions, and Henry's open questions |
-| [docs/FRD.md](docs/FRD.md) | Pilot acceptance ids, and the prototype behaviors that fail them |
-| [docs/TECHNICAL_DESIGN.md](docs/TECHNICAL_DESIGN.md) | Records, states, transitions, invariants, failures, permissions |
+| [docs/FRD.md](docs/FRD.md) | Pilot acceptance ids, conceptual data model, Tracking Plan "What", and the prototype behaviors that fail them |
+| [docs/TECHNICAL_DESIGN.md](docs/TECHNICAL_DESIGN.md) | Records, DATA_SCHEMA, ADRs, Tracking Plan "How", states, invariants, and failures |
+| [docs/SECURITY_&_PRIVACY.md](docs/SECURITY_&_PRIVACY.md) | AuthN / AuthZ, threat model, privacy, D-129 retention, and subprocessors |
 | [docs/UX_DESIGN_SPEC.md](docs/UX_DESIGN_SPEC.md) | Pilot screens, including resident self-service for their own vehicles (D-067) |
 | [docs/GTM_STRATEGY.md](docs/GTM_STRATEGY.md) | Pilot, then a reference case, then other HOAs. No market figures |
-| [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | No tests today. Minimum cases for the pilot rules |
-| [docs/RUNBOOK.md](docs/RUNBOOK.md) | GitHub Pages demo, D-053, and the fact that the pilot is not deployed |
+| [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | No tests today. Minimum cases for the pilot rules, including OWASP checks |
+| [docs/RUNBOOK.md](docs/RUNBOOK.md) | GitHub Pages demo, D-053, security incident response, and the fact that the pilot is not deployed |
 | [LICENSE.md](LICENSE.md) | Copyright notice. Henry (TheAxiomForge), all rights reserved. Not an open-source license (D-096) |
 
 The demo, from `main`, is [https://theaxiomforge-sketch.github.io/zonr/](https://theaxiomforge-sketch.github.io/zonr/). Local commands are `npm ci`, `npm run dev`, and `npm run build`. There is no lint script and no test script.

@@ -2,7 +2,7 @@
 
 Two different systems. The GitHub Pages demo is live. The pilot is a design and is not deployed.
 
-Code baseline: `main` `99d283e` (VERIFIED). Labels: VERIFIED, INFERRED, UNKNOWN, PROPOSED. S-1 and S-3 are accepted (D-092). S-2 is D-067. S-4, S-5, and S-6 stay UNAPPROVED. The copyright notice is [LICENSE.md](../LICENSE.md) (D-096). It is not an open-source license.
+Code baseline: `main` `1026517` (VERIFIED). Labels: VERIFIED, INFERRED, UNKNOWN, PROPOSED. S-1 and S-3 are accepted (D-092). S-2 is D-067. S-4, S-5, and S-6 stay UNAPPROVED. The copyright notice is [LICENSE.md](../LICENSE.md) (D-096). It is not an open-source license. Security controls are in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md).
 
 ## 1. Purpose
 
@@ -73,9 +73,7 @@ If build fails, deploy is skipped and the previous site remains. That follows fr
 
 ### 5.4 Demo data
 
-`main` still serves the original seed plates and the three phones `(310) 555-0188`, `(424) 555-0173`, and `(800) 555-0100` (VERIFIED at `99d283e`). Those phones are inside `555-0100`–`555-0199` (VERIFIED by reading them).
-
-Pull request #2, not merged, replaces eight licence plates with `DEMO001`–`DEMO008` and adds the banner "Demo — all names, plates, phones and locations are fictional." (VERIFIED on that branch). `TEMP-QR` is unchanged there. Merging #2 updates the demo only after it reaches `main` and the Pages job succeeds.
+`main` at `1026517` serves seed plates `DEMO001`–`DEMO008` and `TEMP-QR`, and the three phones `(310) 555-0188`, `(424) 555-0173`, and `(800) 555-0100` (VERIFIED, `src/data/seed.ts`). Those phones are inside `555-0100`–`555-0199` (VERIFIED by reading them).
 
 Do not load the pilot HOA's plates, photos, or phones into this site (PROPOSED).
 
@@ -132,7 +130,7 @@ There is no pilot host, database, backup, or on-call (VERIFIED by absence). When
 | Tow dispatch | No runbook step. The product has no such action | PROPOSED, PAC-052 |
 | Secrets | None for a tow vendor | PROPOSED |
 | Export for a dispute | An admin or signer action in the future product, per community. The archive includes the warning's stored plate, reason code, and reason text, and the previous and new plate on a vehicle edit | PROPOSED, PAC-060. Not available today |
-| Retention | The schedule in `TECHNICAL_DESIGN.md` section 8, adopted pending attorney review (D-103). Not a legal conclusion. Audit events stay 365 days (D-074). A closed violation stays 36 calendar months from `closed_at` and is not deleted while open or while a photo file remains (Q-048). A signed or voided tow authorization stays 36 calendar months from the signature (D-101). An unsigned draft stays while the violation is open and is deleted 36 calendar months from `closed_at` (Q-049). Photo files, plates, phones, scan events, and access logs follow their own rows in that schedule | D-103, D-074, and D-101 |
+| Retention | The schedule in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md) section 5.3, adopted pending attorney review (D-103). Not a legal conclusion. Audit events stay 365 days (D-074). A closed violation stays 36 calendar months from `closed_at` and is not deleted while open or while a photo file remains (Q-048). A signed or voided tow authorization stays 36 calendar months from the signature (D-101). An unsigned draft stays while the violation is open and is deleted 36 calendar months from `closed_at` (Q-049). Photo files, plates, phones, scan events, and access logs follow their own rows in that schedule | D-103, D-074, and D-101 |
 | Legal content of an authorization | The §22658 list in `PRD.md` section 11.2 is PROPOSED (D-104). It is not a legal conclusion and not an instruction to treat a PDF as complete. A California attorney confirms that list before the pilot goes live. Design may be written before that confirmation. The confirmation is not a finding that the list is the law | D-104 |
 | Pre-pilot gate | Do not take the pilot live until that attorney confirmation is recorded. Bridgeway's CC&Rs and parking rules are added later. That dependency is known. It is not a question | D-104 |
 | Henry as a required operator | The design forbids a person-specific permission. Henry owns the IP (D-096). That ownership is not a signer seat | D-096, I-11 |
@@ -158,7 +156,23 @@ There is no pilot host, database, backup, or on-call (VERIFIED by absence). When
 | Pilot paperwork | The board disclosure and the short pilot agreement are planned documents outside this repository. The pilot is free. Do not copy those files into the repo | D-091 |
 | IP | Do not replace [LICENSE.md](../LICENSE.md) with an open-source license. Henry (TheAxiomForge) owns the work | D-096 |
 
-## 9. Questions
+## 9. Security incident response
+
+The pilot is not deployed (VERIFIED by absence). There is no on-call rotation, no pager, and no production secret store. Until a pilot host exists, an incident is about the public demo or about this repository.
+
+| Step | Demo / repo today | Pilot, when a host exists |
+| --- | --- | --- |
+| Detect | A public page shows data that should not be public, a workflow publishes an unexpected bundle, or a credential appears in git | Same, plus a tenant leak, a stolen magic link, a photo URL that works without a privacy-table role, or a purge job that deleted a held row |
+| Contain | Stop treating the Pages site as a data store. Do not paste resident plates, photos, or phones into the seed. If a secret was committed, rotate it at the vendor. TBD (Henry) for who may disable Pages | Disable the affected session or guest link. Stop the purge job if it is the fault. Do not invent a vendor console step |
+| Assess | Read [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md) for what the demo actually stores: seed names, plates, and three `555-01xx` phones (VERIFIED) | Use the PII inventory and the permissions table in that file. Do not copy those tables into the incident ticket beyond the rows involved |
+| Notify | Henry owns the IP (D-096). Who else is notified is TBD (Henry). Board notice before resident data is collected is D-091, and that data is not on Pages | TBD (Henry) for resident, board, and counsel notice. This runbook does not invent a legal notice duty |
+| Eradicate and recover | Revert or replace the demo through a pull request (D-053). Reload restores the seed (VERIFIED). That reset is not a pilot restore | Restore from the future backup. Backup tooling is TBD (Henry). Re-run purge jobs only after the fault is understood |
+| Record | Note the commit, the Pages run, and what was public | Write the timeline, the rows touched, and whether `legal_hold` applied |
+| After | No post-incident template is approved | Post-incident review is TBD (Henry). Keep the review with the incident record |
+
+Do not put pilot plates, photos, or phones on the Pages site (PROPOSED, section 4). OWASP checks stay in `TEST_PLAN.md` section 5.1.
+
+## 10. Questions
 
 Decisions are in `PRD.md` section 11.1. Q-001 through Q-032 are resolved there. The only open questions are in `PRD.md` section 11.3.
 

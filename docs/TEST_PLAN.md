@@ -1,6 +1,6 @@
 # Zonr test plan — pilot design
 
-Code baseline: `main` `99d283e` (VERIFIED). Pilot ids: `FRD.md`. The suite in section 5 is the design's cases. It is not in the repo. S-1 and S-3 are accepted (D-092). S-2 is D-067. S-4, S-5, and S-6 stay UNAPPROVED.
+Code baseline: `main` `1026517` (VERIFIED). Pilot ids: `FRD.md`. The suite in section 5 is the design's cases. It is not in the repo. S-1 and S-3 are accepted (D-092). S-2 is D-067. S-4, S-5, and S-6 stay UNAPPROVED. Security controls under test are specified in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md).
 
 Labels: VERIFIED, INFERRED, UNKNOWN, PROPOSED.
 
@@ -14,10 +14,10 @@ Say what is tested today, and name the smallest set that would lock the pilot ru
 
 | Check | Result |
 | --- | --- |
-| Test files | None (VERIFIED: no `*.test.*` or `*.spec.*` on `99d283e`) |
+| Test files | None (VERIFIED: no `*.test.*` or `*.spec.*` on `1026517`) |
 | `npm test` | No script (VERIFIED, `package.json`) |
 | `npm run lint` | No script (VERIFIED) |
-| CI | `Deploy To GitHub Pages` on push to `main` and `workflow_dispatch` only. It runs `npm ci` and `npm run build` (VERIFIED, `.github/workflows/deploy-pages.yml`) |
+| CI | `CI` on pull request and push to `main` runs `npm ci` and `npm run build` (VERIFIED, `.github/workflows/ci.yml`). `Deploy To GitHub Pages` runs on push to `main` and `workflow_dispatch` (VERIFIED, `.github/workflows/deploy-pages.yml`) |
 | What that build proves | `tsc` and a Vite bundle. It does not execute a PAC id |
 
 ### 2.2 In the minimum proposal
@@ -37,7 +37,7 @@ Rules that are easy to break and that the pilot exists to enforce. Not a visual 
 
 PROPOSED, and UNAPPROVED except where it locks S-2: `npm test` fails if a vehicle add requires admin approval or stores a status from the body, if a resident can hold a vehicle, if a pass over the cap is stored, if a signature is allowed during grace, or if community B is readable from community A.
 
-Until that suite exists, there is no automated pilot gate. `npm run build` remains the only automated check, and only on `main` (VERIFIED).
+Until that suite exists, there is no automated pilot gate. `npm run build` remains the only automated check. It runs on pull requests and on `main` (VERIFIED, `.github/workflows/ci.yml`).
 
 ## 4. Non-goals
 
@@ -97,11 +97,31 @@ PROPOSED runner: the project's test tool is not chosen (UNKNOWN). The cases do n
 
 T-1 locks D-067: a resident add stores `active` and ignores a status on the body. It is in the minimum because the current UI writes the client's status (VERIFIED). T-16 locks the remove half of the same decision, the D-069 refusal while `on_hold`, and the D-072 notice on an admin removal only. T-2 locks the same notice on hold. T-17 locks the warned plate after a later edit. T-4 locks D-070: a second vehicle for the same resident is stored. T-18 and T-19 lock D-073 and D-099: the 3rd plate change is allowed, the 4th is refused, the count is per vehicle, description-only edits do not count, and the oldest change drops out at exactly 30 × 24 hours and no longer counts. Admins see those changes on the audit events. T-18 also locks the admin alert on that refusal (D-100). T-20 locks D-074: 364 days and exactly 365 days are kept, and past 365 days is purged. It also keeps a plate-change event aged exactly 30 × 24 hours and does not count that event. T-17 locks that the warned plate stays on the violation after that purge. T-28 locks that an open violation older than 36 calendar months from `warning_at` is kept with its plate, that a closed violation is kept at exactly 36 calendar months from `closed_at` and deleted past that date only when no photo remains, and that the 36-month job does not delete photo files (Q-048). T-21 locks D-075 and the release notice in D-102. T-22 locks D-076. The codes and labels stay PROPOSED. T-23 locks D-077, including a refused second warning while the vehicle is on hold. T-24 locks the second warning (D-085). T-25 locks the guest-link cases (D-088). T-26 locks magic-link auth and the refused cross-community invite (D-097). T-27 locks the daily cap without choosing the production number (Q-034) and does not choose the both-caps sentence (Q-035). T-29 locks that a resident sees only their own vehicles and passes (D-095). T-30 does not assert a text-failure fallback (Q-042) and does not assert wording (Q-037). T-31 through T-37 lock the D-103 boundaries: the violation plate outlives the vehicle plate (Q-045), guest plates at 14 days, scans at 90 days, photo classes with the violation row still showing its plate and no image (Q-043), legal hold blocking purge, phone redaction that keeps the case id and the plate (Q-044), and the access log as a store separate from the 365-day audit log (Q-046). T-38 locks that a remaining photo blocks the violation-row purge and that the row is not deleted before `closed_at` is set. T-39 locks that `had_tow_authorization` is set with the draft, survives void and the authorization purge, and is what close copies onto the photos. T-40 locks that an accepted or revoked invite keeps no phone, that an expired invite phone is redacted past `expires_at` and kept at that instant, and that an invite phone does not remain after the account phone is gone. T-41 locks that an unsigned draft on a closed violation is kept at exactly 36 calendar months from `closed_at` and deleted past that date, that a draft on an open violation stays, that a signed row still follows `signed_at`, that a voided row was signed so its anchor is `signed_at`, and that the violation row is not deleted while its draft remains.
 
+## 5.1 Security testing (OWASP)
+
+PROPOSED. Not in the repo. These cases check the pilot controls in [SECURITY_&_PRIVACY.md](SECURITY_&_PRIVACY.md). They are not a penetration-test report. The mock fails most of them today because every route is public (VERIFIED).
+
+| Case | OWASP topic | Asserts |
+| --- | --- | --- |
+| T-S1 | Broken access control | A session for community A cannot read community B. A resident cannot read another resident's vehicle, pass, or a violation. Matches T-14 and T-29 |
+| T-S2 | Broken access control | Body `permissions`, `community_id`, actor, and status do not change the stored authority fields. Matches T-1 and T-15 |
+| T-S3 | Identification and authentication failures | Public sign-up is refused. A magic link is single use and is not issued while the lifetime is unset. An unknown email stores no link. Matches T-26 |
+| T-S4 | Identification and authentication failures | Invite acceptance cannot move the account to another community. A cross-community invite stores nothing. Matches T-26 |
+| T-S5 | Cryptographic failures | Guest-link, invite, and magic-link tokens are stored only as hashes. A raw token is not written to a log. Pilot TLS and at-rest encryption stay TBD (Henry) until a host exists |
+| T-S6 | Injection | Warning reason, plate, and close reason are stored as data. A photo or writing upload of SVG or HTML is refused. The server content type wins |
+| T-S7 | Security misconfiguration | Missing config fails closed. The Pages demo is not used as the pilot store. No tow-vendor secret is added |
+| T-S8 | Vulnerable and outdated components | `npm ci` and `npm run build` stay the install and build path. A later advisory review is TBD (Henry). This plan does not invent a scanner |
+| T-S9 | Software and data integrity failures | Export of community A contains no community B row. A partial export is not published as complete |
+| T-S10 | Security logging and monitoring failures | Pass, vehicle, warning, sign, void, close, export, invite, and config writes append an audit event. A photo URL read writes an access-log row. The two stores stay separate unless Q-046 says otherwise |
+| T-S11 | Server-side request forgery | Sign, void, and export perform no outbound tow-vendor call (PAC-052) |
+
+A full third-party penetration test is TBD (Henry). Device matrix for that test is also TBD (Henry). The mock has no login, so T-S3 and T-S4 cannot pass on `main`.
+
 ## 6. Prototype check, not the pilot suite
 
 Until the pilot exists, a change to the mock can still be looked at by hand: five routes load, a resident save still writes, a reload restores the seed. That walkthrough does not pass T-1 through T-41. Do not record it as pilot evidence.
 
-`npm run build` on Node 24 matches the Pages workflow (VERIFIED). Run it for mock changes. It is not a substitute for section 5.
+`npm run build` on Node 24 matches the CI and Pages workflows (VERIFIED). Run it for mock changes. It is not a substitute for section 5 or section 5.1.
 
 ## 7. Questions
 
